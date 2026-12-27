@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="520dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingTop="40dp"
+        android:paddingBottom="40dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Mon IPTV"
+            android:textSize="34sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="20dp"
+            android:text="Connecte-toi avec les identifiants de ton abonnement"
+            android:textColor="@color/mute"
+            android:textSize="16sp" />
+
+        <EditText
+            android:id="@+id/name"
+            style="@style/Field"
+            android:hint="Nom (ex. Rayane)"
+            android:inputType="text" />
+
+        <EditText
+            android:id="@+id/user"
+            style="@style/Field"
+            android:hint="Identifiant"
+            android:inputType="text" />
+
+        <EditText
+            android:id="@+id/pass"
+            style="@style/Field"
+            android:hint="Mot de passe"
+            android:inputType="textPassword" />
+
+        <EditText
+            android:id="@+id/server"
+            style="@style/Field"
+            android:hint="Serveur (http://…:8080)"
+            android:inputType="textUri" />
+
+        <Button
+            android:id="@+id/connect"
+            style="@style/Action"
+            android:layout_width="match_parent"
+            android:layout_marginTop="8dp"
+            android:text="Se connecter" />
+
+        <TextView
+            android:id="@+id/error"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:textColor="@color/brand"
+            android:textSize="16sp" />
+    </LinearLayout>
+</ScrollView>
