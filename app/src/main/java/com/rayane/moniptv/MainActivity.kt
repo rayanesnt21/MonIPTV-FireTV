@@ -9,14 +9,9 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
-    private var historyAdapter: HistoryAdapter? = null
-    private var historyList: RecyclerView? = null
-    private var historyTitle: TextView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -24,37 +19,7 @@ class MainActivity : AppCompatActivity() {
         if (Repo.account == null) showLogin() else showHome()
     }
 
-    override fun onResume() {
-        super.onResume()
-        if (historyAdapter != null) {
-            showHistory()
-            lifecycleScope.launch {
-                Repo.loadHistory()
-                showHistory()
-            }
-        }
-    }
-
-    private fun showHistory() {
-        val list = Repo.history.take(20)
-        historyAdapter?.submit(list)
-        val v = if (list.isEmpty()) View.GONE else View.VISIBLE
-        historyList?.visibility = v
-        historyTitle?.visibility = v
-    }
-
-    private fun openHistory(entry: HistoryEntry) {
-        val item = Repo.playItem(entry) ?: return
-        Repo.queue = listOf(item)
-        Repo.queueIndex = 0
-        Repo.queueIsLive = entry.kind == "live"
-        startActivity(Intent(this, PlayerActivity::class.java))
-    }
-
     private fun showLogin() {
-        historyAdapter = null
-        historyList = null
-        historyTitle = null
         setContentView(R.layout.activity_login)
         val name = findViewById<EditText>(R.id.name)
         val user = findViewById<EditText>(R.id.user)
@@ -94,15 +59,6 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_home)
         val info = findViewById<TextView>(R.id.info)
 
-        val adapter = HistoryAdapter { openHistory(it) }
-        historyAdapter = adapter
-        historyTitle = findViewById(R.id.historyTitle)
-        historyList = findViewById<RecyclerView>(R.id.history).apply {
-            layoutManager = LinearLayoutManager(this@MainActivity, LinearLayoutManager.HORIZONTAL, false)
-            this.adapter = adapter
-        }
-        showHistory()
-
         fun updateInfo() {
             val parts = ArrayList<String>()
             Repo.expiry?.let { parts.add("Expiration : $it") }
@@ -117,8 +73,6 @@ class MainActivity : AppCompatActivity() {
                 // pas grave : on garde l'accueil
             }
             updateInfo()
-            Repo.loadHistory()
-            showHistory()
         }
 
         val tiles = mapOf(R.id.tileLive to Kind.LIVE, R.id.tileMovies to Kind.MOVIES, R.id.tileSeries to Kind.SERIES)

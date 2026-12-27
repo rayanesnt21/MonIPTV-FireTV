@@ -80,7 +80,9 @@ class SeriesActivity : AppCompatActivity() {
                 return@launch
             }
             val seasons = episodes.map { it.season }.distinct().sorted()
-            season = seasons.first()
+            // On ouvre directement la saison où on en était
+            val last = Repo.history.firstOrNull { it.kind == "episode" && it.seriesId == series.id }?.season
+            season = if (last != null && last in seasons) last else seasons.first()
             seasonAdapter.submit(seasons.map { Category(it.toString(), "Saison $it") })
             showSeason()
         }

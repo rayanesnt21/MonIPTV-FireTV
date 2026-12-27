@@ -77,6 +77,7 @@ class BrowseActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 Repo.load(kind, force)
+                Repo.loadHistory()
             } catch (e: Exception) {
                 progress.visibility = View.GONE
                 empty.visibility = View.VISIBLE
@@ -84,7 +85,7 @@ class BrowseActivity : AppCompatActivity() {
                 return@launch
             }
             progress.visibility = View.GONE
-            val base = listOf(Category("fav", "★ Favoris"), Category("all", "Tout"))
+            val base = listOf(Category("recent", "Récemment regardé"), Category("fav", "★ Favoris"), Category("all", "Tout"))
             catAdapter.submit(base + (Repo.categories[kind] ?: emptyList()))
             refresh()
         }
@@ -95,6 +96,7 @@ class BrowseActivity : AppCompatActivity() {
         val q = query.trim().lowercase()
         val filtered = when {
             q.isNotEmpty() -> all.filter { it.name.lowercase().contains(q) }
+            selected == "recent" -> recent(all)
             selected == "all" -> all
             selected == "fav" -> all.filter { Repo.favorites.contains(it.key) }
             else -> all.filter { it.categoryId == selected }
@@ -104,12 +106,31 @@ class BrowseActivity : AppCompatActivity() {
         catAdapter.notifyDataSetChanged()
         if (filtered.isEmpty()) {
             empty.visibility = View.VISIBLE
-            empty.text = if (selected == "fav" && q.isEmpty())
+            empty.text = if (selected == "recent" && q.isEmpty())
+                "Rien regardé ici pour le moment."
+            else if (selected == "fav" && q.isEmpty())
                 "Pas encore de favoris.\nAppui long sur OK (ou touche Menu) sur un élément pour l'ajouter."
             else "Aucun résultat."
         } else {
             empty.visibility = View.GONE
         }
+    }
+
+    /** « Récemment regardé » de cette rubrique uniquement, du plus récent au plus ancien */
+    private fun recent(all: List<Item>): List<Item> {
+        val byId = all.associateBy { it.id.toString() }
+        val seen = HashSet<String>()
+        val out = ArrayList<Item>()
+        for (e in Repo.history) {
+            val id = when (kind) {
+                Kind.LIVE -> if (e.kind == "live") e.itemId else null
+                Kind.MOVIES -> if (e.kind == "movies") e.itemId else null
+                Kind.SERIES -> if (e.kind == "episode") e.seriesId?.toString() else null
+            } ?: continue
+            val item = byId[id] ?: continue
+            if (seen.add(id)) out.add(item)
+        }
+        return out
     }
 
     private fun openItem(item: Item, visible: List<Item>) {
