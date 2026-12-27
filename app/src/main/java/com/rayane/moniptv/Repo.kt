@@ -11,6 +11,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -36,7 +37,70 @@ data class Item(
 
 data class Episode(val id: String, val season: Int, val number: Int, val title: String, val ext: String)
 
-data class PlayItem(val title: String, val url: String)
+data class PlayItem(
+    val title: String,
+    val url: String,
+    val fallback: String? = null,
+    val history: HistoryEntry? = null
+)
+
+/** Une ligne de l'historique, partagée avec l'appli iPhone (mêmes noms de champs) */
+data class HistoryEntry(
+    val id: String,
+    val kind: String,
+    val itemId: String,
+    val name: String,
+    val image: String?,
+    val ext: String?,
+    val seriesId: Int?,
+    val season: Int?,
+    val number: Int?,
+    var position: Double,
+    var duration: Double,
+    var updated: Double
+) {
+    val progress: Double get() = if (duration > 0) (position / duration).coerceIn(0.0, 1.0) else 0.0
+
+    fun toJson(): JSONObject {
+        val o = JSONObject()
+        o.put("id", id)
+        o.put("kind", kind)
+        o.put("itemId", itemId)
+        o.put("name", name)
+        image?.let { o.put("image", it) }
+        ext?.let { o.put("ext", it) }
+        seriesId?.let { o.put("seriesId", it) }
+        season?.let { o.put("season", it) }
+        number?.let { o.put("number", it) }
+        o.put("position", position)
+        o.put("duration", duration)
+        o.put("updated", updated)
+        return o
+    }
+
+    companion object {
+        fun from(o: JSONObject): HistoryEntry? {
+            val id = o.optString("id")
+            if (id.isEmpty()) return null
+            fun int(k: String): Int? = if (o.has(k) && !o.isNull(k)) o.optInt(k) else null
+            fun str(k: String): String? = if (o.has(k) && !o.isNull(k)) o.optString(k).takeIf { it.isNotEmpty() } else null
+            return HistoryEntry(
+                id = id,
+                kind = o.optString("kind"),
+                itemId = o.optString("itemId"),
+                name = o.optString("name"),
+                image = str("image"),
+                ext = str("ext"),
+                seriesId = int("seriesId"),
+                season = int("season"),
+                number = int("number"),
+                position = o.optDouble("position", 0.0),
+                duration = o.optDouble("duration", 0.0),
+                updated = o.optDouble("updated", 0.0)
+            )
+        }
+    }
+}
 
 data class Account(val name: String, val server: String, val user: String, val pass: String) {
     val base: String
@@ -50,12 +114,14 @@ data class Account(val name: String, val server: String, val user: String, val p
 /** Données partagées par tous les écrans */
 object Repo {
     const val UA = "IPTVSmartersPlayer"
+    private const val HISTORY_BASE = "https://moniptv-historique-default-rtdb.europe-west1.firebasedatabase.app/h/"
 
     var account: Account? = null
     var expiry: String? = null
     val categories = HashMap<Kind, List<Category>>()
     val items = HashMap<Kind, List<Item>>()
     val favorites = HashSet<String>()
+    val history = ArrayList<HistoryEntry>()
 
     // File de lecture (évite de passer de grosses listes entre écrans)
     var queue: List<PlayItem> = emptyList()
@@ -93,6 +159,7 @@ object Repo {
     fun logout() {
         account = null
         expiry = null
+        history.clear()
         items.clear()
         categories.clear()
         prefs?.edit()?.remove("name")?.remove("server")?.remove("user")?.remove("pass")?.apply()
@@ -242,7 +309,7 @@ object Repo {
         val u = enc(a.user)
         val p = enc(a.pass)
         return when (item.kind) {
-            Kind.LIVE -> "${a.base}/live/$u/$p/${item.id}.m3u8"
+            Kind.LIVE -> "${a.base}/live/$u/$p/${item.id}.ts"
             Kind.MOVIES -> "${a.base}/movie/$u/$p/${item.id}.${item.ext}"
             Kind.SERIES -> ""
         }
@@ -251,5 +318,107 @@ object Repo {
     fun url(e: Episode): String {
         val a = account ?: return ""
         return "${a.base}/series/${enc(a.user)}/${enc(a.pass)}/${e.id}.${e.ext}"
+    }
+
+    // ---------- Historique partagé (Firebase)
+
+    /** Clé secrète de l'historique, calculée à partir du compte : identique sur l'iPhone et la Fire TV */
+    private val syncKey: String?
+        get() {
+            val a = account ?: return null
+            val raw = "moniptv|${a.base.lowercase()}|${a.user}|${a.pass}"
+            return MessageDigest.getInstance("SHA-256")
+                .digest(raw.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+        }
+
+    suspend fun loadHistory() {
+        val k = syncKey ?: return
+        val text = withContext(Dispatchers.IO) {
+            try {
+                val c = URL(HISTORY_BASE + k + ".json").openConnection() as HttpURLConnection
+                c.connectTimeout = 10000
+                c.readTimeout = 15000
+                try {
+                    if (c.responseCode == 200) c.inputStream.bufferedReader().use { it.readText() } else null
+                } finally {
+                    c.disconnect()
+                }
+            } catch (e: Exception) {
+                null
+            }
+        } ?: return
+        val list = ArrayList<HistoryEntry>()
+        try {
+            val o = JSONObject(text)
+            val keys = o.keys()
+            while (keys.hasNext()) {
+                o.optJSONObject(keys.next())?.let { HistoryEntry.from(it) }?.let { list.add(it) }
+            }
+        } catch (e: JSONException) {
+            // historique vide
+        }
+        list.sortByDescending { it.updated }
+        history.clear()
+        history.addAll(list)
+    }
+
+    fun saveHistory(entry: HistoryEntry) {
+        val e = entry.copy(updated = System.currentTimeMillis().toDouble())
+        history.removeAll { it.id == e.id }
+        history.add(0, e)
+        val k = syncKey ?: return
+        val body = e.toJson().toString()
+        Thread {
+            try {
+                val c = URL(HISTORY_BASE + k + "/" + e.id + ".json").openConnection() as HttpURLConnection
+                c.requestMethod = "PUT"
+                c.doOutput = true
+                c.connectTimeout = 10000
+                c.readTimeout = 15000
+                c.setRequestProperty("Content-Type", "application/json")
+                c.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                c.responseCode
+                c.disconnect()
+            } catch (ex: Exception) {
+                // pas de réseau : tant pis pour cette sauvegarde
+            }
+        }.start()
+    }
+
+    private fun resumed(e: HistoryEntry): HistoryEntry {
+        val saved = history.firstOrNull { it.id == e.id }
+        if (saved != null && saved.progress < 0.95) {
+            e.position = saved.position
+            e.duration = saved.duration
+        }
+        return e
+    }
+
+    fun entry(item: Item): HistoryEntry {
+        val kind = if (item.kind == Kind.LIVE) "live" else "movies"
+        return resumed(
+            HistoryEntry("$kind-${item.id}", kind, item.id.toString(), item.name, item.image, item.ext,
+                null, null, null, 0.0, 0.0, 0.0)
+        )
+    }
+
+    fun entry(ep: Episode, series: Item): HistoryEntry = resumed(
+        HistoryEntry("ep-${ep.id}", "episode", ep.id, "${series.name} · S${ep.season} E${ep.number}",
+            series.image, ep.ext, series.id, ep.season, ep.number, 0.0, 0.0, 0.0)
+    )
+
+    fun playItem(e: HistoryEntry): PlayItem? {
+        val a = account ?: return null
+        val u = enc(a.user)
+        val p = enc(a.pass)
+        val url = when (e.kind) {
+            "live" -> "${a.base}/live/$u/$p/${e.itemId}.ts"
+            "movies" -> "${a.base}/movie/$u/$p/${e.itemId}.${e.ext ?: "mp4"}"
+            "episode" -> "${a.base}/series/$u/$p/${e.itemId}.${e.ext ?: "mp4"}"
+            else -> return null
+        }
+        val fallback = if (e.kind == "live") "${a.base}/live/$u/$p/${e.itemId}.m3u8" else null
+        return PlayItem(e.name, url, fallback, e)
     }
 }

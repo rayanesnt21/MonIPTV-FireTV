@@ -5,6 +5,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import coil.load
@@ -87,6 +88,48 @@ class ItemAdapter(
                 val s = if (hasFocus) 1.07f else 1f
                 v.animate().scaleX(s).scaleY(s).setDuration(100).start()
             }
+        }
+    }
+}
+
+/** Rangée « Continuer à regarder » de l'accueil */
+class HistoryAdapter(private val onOpen: (HistoryEntry) -> Unit) : RecyclerView.Adapter<HistoryAdapter.VH>() {
+    private var entries: List<HistoryEntry> = emptyList()
+
+    fun submit(list: List<HistoryEntry>) {
+        entries = list
+        notifyDataSetChanged()
+    }
+
+    class VH(v: View) : RecyclerView.ViewHolder(v) {
+        val image: ImageView = v.findViewById(R.id.image)
+        val name: TextView = v.findViewById(R.id.name)
+        val progress: ProgressBar = v.findViewById(R.id.progress)
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH =
+        VH(LayoutInflater.from(parent.context).inflate(R.layout.item_history, parent, false))
+
+    override fun getItemCount(): Int = entries.size
+
+    override fun onBindViewHolder(holder: VH, position: Int) {
+        val entry = entries[position]
+        holder.name.text = entry.name
+        holder.image.load(entry.image) {
+            crossfade(false)
+            placeholder(R.drawable.placeholder)
+            error(R.drawable.placeholder)
+        }
+        if (entry.kind != "live" && entry.progress > 0) {
+            holder.progress.visibility = View.VISIBLE
+            holder.progress.progress = (entry.progress * 100).toInt()
+        } else {
+            holder.progress.visibility = View.GONE
+        }
+        holder.itemView.setOnClickListener { onOpen(entry) }
+        holder.itemView.setOnFocusChangeListener { v, hasFocus ->
+            val s = if (hasFocus) 1.06f else 1f
+            v.animate().scaleX(s).scaleY(s).setDuration(100).start()
         }
     }
 }

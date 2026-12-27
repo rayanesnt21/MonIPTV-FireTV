@@ -116,13 +116,13 @@ class BrowseActivity : AppCompatActivity() {
         when (kind) {
             Kind.SERIES -> startActivity(Intent(this, SeriesActivity::class.java).putExtra("id", item.id))
             Kind.MOVIES -> {
-                Repo.queue = listOf(PlayItem(item.name, Repo.url(item)))
+                Repo.queue = listOfNotNull(Repo.playItem(Repo.entry(item)))
                 Repo.queueIndex = 0
                 Repo.queueIsLive = false
                 startActivity(Intent(this, PlayerActivity::class.java))
             }
             Kind.LIVE -> {
-                Repo.queue = visible.map { PlayItem(it.name, Repo.url(it)) }
+                Repo.queue = visible.mapNotNull { Repo.playItem(Repo.entry(it)) }
                 Repo.queueIndex = visible.indexOf(item).coerceAtLeast(0)
                 Repo.queueIsLive = true
                 startActivity(Intent(this, PlayerActivity::class.java))

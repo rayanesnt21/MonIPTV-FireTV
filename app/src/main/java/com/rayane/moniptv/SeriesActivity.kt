@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 class SeriesActivity : AppCompatActivity() {
     private var episodes: List<Episode> = emptyList()
     private var season = 1
+    private lateinit var series: Item
     private lateinit var seasonAdapter: TextAdapter
     private lateinit var episodeAdapter: TextAdapter
 
@@ -23,11 +24,12 @@ class SeriesActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         Repo.init(this)
         val id = intent.getIntExtra("id", -1)
-        val series = Repo.items[Kind.SERIES]?.firstOrNull { it.id == id }
-        if (series == null) {
+        val found = Repo.items[Kind.SERIES]?.firstOrNull { it.id == id }
+        if (found == null) {
             finish()
             return
         }
+        series = found
         setContentView(R.layout.activity_series)
 
         findViewById<TextView>(R.id.title).text = series.name
@@ -94,7 +96,7 @@ class SeriesActivity : AppCompatActivity() {
 
     private fun play(episodeId: String) {
         val list = current()
-        Repo.queue = list.map { PlayItem("S${it.season} E${it.number} · ${it.title}", Repo.url(it)) }
+        Repo.queue = list.mapNotNull { Repo.playItem(Repo.entry(it, series)) }
         Repo.queueIndex = list.indexOfFirst { it.id == episodeId }.coerceAtLeast(0)
         Repo.queueIsLive = false
         startActivity(Intent(this, PlayerActivity::class.java))
