@@ -135,7 +135,21 @@ class BrowseActivity : AppCompatActivity() {
 
     private fun openItem(item: Item, visible: List<Item>) {
         when (kind) {
-            Kind.SERIES -> startActivity(Intent(this, SeriesActivity::class.java).putExtra("id", item.id))
+            Kind.SERIES -> {
+                // Récemment regardé : on relance directement l'épisode là où on s'est arrêté
+                if (selected == "recent" && query.isBlank()) {
+                    val e = Repo.history.firstOrNull { it.kind == "episode" && it.seriesId == item.id }
+                    val p = if (e != null && e.progress < 0.95) Repo.playItem(e) else null
+                    if (p != null) {
+                        Repo.queue = listOf(p)
+                        Repo.queueIndex = 0
+                        Repo.queueIsLive = false
+                        startActivity(Intent(this, PlayerActivity::class.java))
+                        return
+                    }
+                }
+                startActivity(Intent(this, SeriesActivity::class.java).putExtra("id", item.id))
+            }
             Kind.MOVIES -> {
                 Repo.queue = listOfNotNull(Repo.playItem(Repo.entry(item)))
                 Repo.queueIndex = 0
