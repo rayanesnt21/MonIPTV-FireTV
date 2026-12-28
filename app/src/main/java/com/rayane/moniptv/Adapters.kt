@@ -39,7 +39,8 @@ class TextAdapter(private val onClick: (String) -> Unit) : RecyclerView.Adapter<
 class ItemAdapter(
     private val isList: Boolean,
     private val onOpen: (Item, List<Item>) -> Unit,
-    private val onFavorite: (Item, Int) -> Unit
+    private val onFavorite: (Item, Int) -> Unit,
+    private val subtitleFor: (Item) -> String? = { null }
 ) : RecyclerView.Adapter<ItemAdapter.VH>() {
     private var items: List<Item> = emptyList()
 
@@ -52,6 +53,7 @@ class ItemAdapter(
         val image: ImageView = v.findViewById(R.id.image)
         val name: TextView = v.findViewById(R.id.name)
         val star: TextView = v.findViewById(R.id.star)
+        val subtitle: TextView? = v.findViewById(R.id.subtitle)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
@@ -65,6 +67,11 @@ class ItemAdapter(
         val item = items[position]
         holder.name.text = item.name
         holder.star.visibility = if (Repo.favorites.contains(item.key)) View.VISIBLE else View.INVISIBLE
+        val sub = subtitleFor(item)
+        holder.subtitle?.let {
+            it.text = sub ?: ""
+            it.visibility = if (sub != null) View.VISIBLE else View.GONE
+        }
         holder.image.load(item.image) {
             crossfade(false)
             placeholder(R.drawable.placeholder)

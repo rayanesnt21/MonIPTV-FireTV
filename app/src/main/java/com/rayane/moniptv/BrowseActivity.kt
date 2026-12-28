@@ -47,7 +47,7 @@ class BrowseActivity : AppCompatActivity() {
             adapter = catAdapter
         }
 
-        itemAdapter = ItemAdapter(kind == Kind.LIVE, this::openItem, this::toggleFavorite)
+        itemAdapter = ItemAdapter(kind == Kind.LIVE, this::openItem, this::toggleFavorite, this::subtitleFor)
         findViewById<RecyclerView>(R.id.items).apply {
             layoutManager = if (kind == Kind.LIVE) LinearLayoutManager(this@BrowseActivity)
             else GridLayoutManager(this@BrowseActivity, 5)
@@ -114,6 +114,15 @@ class BrowseActivity : AppCompatActivity() {
         } else {
             empty.visibility = View.GONE
         }
+    }
+
+    /** Dans « Récemment regardé », où on en est dans cette série (ex. « Saison 2 · Épisode 3 ») */
+    private fun subtitleFor(item: Item): String? {
+        if (kind != Kind.SERIES || selected != "recent" || query.isNotBlank()) return null
+        val e = Repo.history.firstOrNull { it.kind == "episode" && it.seriesId == item.id } ?: return null
+        val s = e.season ?: return null
+        val n = e.number ?: return null
+        return "Saison $s · Épisode $n"
     }
 
     /** « Récemment regardé » de cette rubrique uniquement, du plus récent au plus ancien */
